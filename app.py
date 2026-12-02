@@ -42,7 +42,6 @@ div[data-testid="stButton"] button {
     font-size: 25px;
     border-radius: 8px;
 }
-
 </style>
 """, unsafe_allow_html=True)
 
@@ -106,7 +105,7 @@ def handle_square_click(square_name):
     clicked = chess.parse_square(square_name)
     selected = st.session_state.selected_square
 
-    # Select a white piece.
+    # Select a white piece
     if selected is None:
 
         piece = board.piece_at(clicked)
@@ -118,12 +117,13 @@ def handle_square_click(square_name):
 
     selected_index = chess.parse_square(selected)
 
-    # Deselect the selected piece.
+    # Deselect selected piece
     if clicked == selected_index:
+
         st.session_state.selected_square = None
         return
 
-    # Attempt to move.
+    # Attempt player move
     try:
 
         move_uci, san = make_player_move(
@@ -141,7 +141,6 @@ def handle_square_click(square_name):
 
     except ValueError:
 
-        # Allow selection of another white piece.
         piece = board.piece_at(clicked)
 
         if piece and piece.color == chess.WHITE:
@@ -197,7 +196,9 @@ with st.sidebar:
 def get_groq_settings():
 
     try:
+
         api_key = st.secrets.get("GROQ_API_KEY", "")
+
         model = st.secrets.get(
             "GROQ_MODEL",
             "openai/gpt-oss-120b"
@@ -206,6 +207,7 @@ def get_groq_settings():
         return api_key, model
 
     except Exception:
+
         return "", "openai/gpt-oss-120b"
 
 
@@ -213,7 +215,7 @@ def get_groq_settings():
 
 board = st.session_state.board
 
-if st.session_state.pending_ai and not board.is_game_over():
+if st.session_state.pending_ai:
 
     api_key, model = get_groq_settings()
 
@@ -230,13 +232,17 @@ if st.session_state.pending_ai and not board.is_game_over():
             board.push(ai_move)
 
             st.session_state.last_move = ai_move.uci()
-            st.session_state.pending_ai = False
             st.session_state.ai_error = None
 
     except Exception as error:
 
-        st.session_state.pending_ai = False
         st.session_state.ai_error = str(error)
+
+    finally:
+
+        st.session_state.pending_ai = False
+
+    st.rerun()
 
 
 # ---------------- MAIN GAME LAYOUT ----------------
@@ -269,7 +275,7 @@ with left:
             if move.from_square == selected_index
         }
 
-    # Display ranks from 8 to 1.
+    # Display ranks from 8 to 1
     for rank in range(7, -1, -1):
 
         columns = st.columns(8, gap="small")
@@ -339,15 +345,19 @@ with right:
     status = get_game_status(board)
 
     if board.is_checkmate():
+
         st.success(status)
 
     elif board.is_game_over():
+
         st.info(status)
 
     elif board.is_check():
+
         st.warning(status)
 
     else:
+
         st.info(status)
 
     st.divider()
@@ -357,17 +367,21 @@ with right:
     history = get_move_history(board)
 
     if history:
+
         st.dataframe(
             history,
             use_container_width=True,
             hide_index=True
         )
+
     else:
+
         st.write("No moves played yet.")
 
     st.divider()
 
     with st.expander("View board position (FEN)"):
+
         st.code(board.fen())
 
 
