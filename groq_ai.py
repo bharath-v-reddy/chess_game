@@ -1,22 +1,17 @@
 
 import json
-import re
 import chess
 from groq import Groq
 
 
 def get_groq_move(board, api_key, model):
-    """Ask Groq to choose a legal chess move."""
+    """Ask Groq AI to choose a legal move for Black."""
 
     if not api_key:
-        raise ValueError(
-            "Groq API key is missing. Check Streamlit Secrets."
-        )
+        raise ValueError("Groq API key is missing. Check Streamlit Secrets.")
 
     if not model:
-        raise ValueError(
-            "Groq model is missing. Check GROQ_MODEL in Secrets."
-        )
+        raise ValueError("Groq model is missing. Check GROQ_MODEL in Secrets.")
 
     if board.turn != chess.BLACK:
         raise ValueError("It is not the AI's turn.")
@@ -39,12 +34,10 @@ def get_groq_move(board, api_key, model):
             {
                 "role": "system",
                 "content": (
-                    "You are a chess engine. "
+                    "You are a chess engine playing as Black. "
                     "Choose exactly one move from the supplied legal moves. "
-                    "Return only a JSON object in this format: "
-                    '{"move": "e7e5"}. '
-                    "The move must be in UCI format and must match "
-                    "one of the supplied legal moves."
+                    'Return only JSON in this format: {"move": "e7e5"}. '
+                    "The move must match one of the supplied legal moves."
                 )
             },
             {
@@ -52,11 +45,12 @@ def get_groq_move(board, api_key, model):
                 "content": (
                     f"Current board position: {board.fen()}\n"
                     f"Legal moves: {', '.join(legal_uci)}\n"
-                    "Choose the best move for Black."
+                    "Choose the best legal move for Black."
                 )
             }
         ],
         response_format={"type": "json_object"},
+        reasoning_format="hidden",
         temperature=0.2,
         max_tokens=100
     )
@@ -66,38 +60,21 @@ def get_groq_move(board, api_key, model):
     if not content:
         raise ValueError("Groq returned an empty response.")
 
-    # First, try to read the JSON response.
     try:
         data = json.loads(content)
-        candidate = str(data.get("move", "")).strip().lower()
-    except (json.JSONDecodeError, AttributeError):
-        candidate = ""
+    except json.JSONDecodeError:
+        raise ValueError(f"Groq returned invalid JSON: {content}")
 
-    # Fallback: find a UCI move in the response.
-    if not candidate:
-        match = re.search(
-            r"\b[a-h][1-8][a-h][1-8][qrbn]?\b",
-            content.lower()
+    candidate = str(data.get("move", "")).strip().lower()
+
+    if candidate not in legal_uci:
+        raise ValueError(
+            f"Groq returned an illegal move: {candidate}. Please retry."
         )
 
-        if match:
-            candidate = match.group(0)
+    move = chess.Move.from_uci(candidate)
 
-    # Accept only a move that is actually legal.
-    if candidate in legal_uci:
-        return chess.Move.from_uci(candidate)
+    if move not in board.legal_moves:
+        raise ValueError("The AI move is not legal in the current position.")
 
-    # Fallback: try interpreting the response as SAN notation.
-    for token in re.findall(r"[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?", content):
-        try:
-            move = board.parse_san(token)
-
-            if move in legal_moves:
-                return move
-
-        except ValueError:
-            continue
-
-    raise ValueError(
-        "Groq did not return a valid legal chess move. Please retry."
-    )
+    return move
