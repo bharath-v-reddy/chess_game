@@ -1,0 +1,4 @@
+
+streamlit>=1.40,<2.0
+python-chess>=1.999
+groq>=0.9
