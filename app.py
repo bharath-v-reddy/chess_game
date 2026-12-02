@@ -21,83 +21,160 @@ st.set_page_config(
 )
 
 
+# ---------------- CHESSBOARD COLOURS ----------------
+
+LIGHT_SQUARE = "#D8B990"
+DARK_SQUARE = "#79583F"
+BACKGROUND = "#1B100D"
+SIDEBAR = "#29190F"
+GOLD = "#E8C36A"
+CREAM = "#F2E4C7"
+
+
 # ---------------- CUSTOM CSS ----------------
 
-st.markdown("""
+board_css = ""
+
+for rank in range(8):
+    for file_index in range(8):
+        square = chess.square_name(chess.square(file_index, rank))
+
+        if (rank + file_index) % 2 == 0:
+            square_color = LIGHT_SQUARE
+            piece_color = "#24160F"
+        else:
+            square_color = DARK_SQUARE
+            piece_color = "#FFF1D6"
+
+        board_css += f"""
+        div.st-key-board_cell_{square} button {{
+            background-color: {square_color} !important;
+            color: {piece_color} !important;
+            border: 1px solid #9C7954 !important;
+        }}
+
+        div.st-key-board_cell_{square} button p {{
+            color: {piece_color} !important;
+        }}
+        """
+
+
+st.markdown(f"""
 <style>
 
+/* Main application background */
+.stApp {{
+    background-color: {BACKGROUND} !important;
+    color: {CREAM} !important;
+}}
+
+/* Sidebar */
+section[data-testid="stSidebar"] {{
+    background-color: {SIDEBAR} !important;
+    border-right: 1px solid #725337;
+}}
+
+section[data-testid="stSidebar"] * {{
+    color: {CREAM};
+}}
+
+/* Main headings */
+h1, h2, h3 {{
+    color: {CREAM} !important;
+    font-weight: 750 !important;
+}}
+
 /* Main title */
-.main-title {
+.main-title {{
     text-align: center;
     font-size: 42px;
     font-weight: 800;
-}
+    color: {GOLD};
+}}
 
-.sub-title {
+.sub-title {{
     text-align: center;
     font-size: 17px;
+    color: #C7AE8C;
     margin-bottom: 28px;
-}
+}}
 
-/* Chessboard squares */
-div[class*="st-key-board_cell_"] button {
+/* Normal text */
+p, label, li {{
+    color: {CREAM};
+    font-size: 16px;
+}}
+
+/* Sidebar text */
+section[data-testid="stSidebar"] p {{
+    font-size: 16px !important;
+}}
+
+/* All chessboard buttons */
+div[class*="st-key-board_cell_"] button {{
     min-height: 82px !important;
     height: 82px !important;
     padding: 0 !important;
     border-radius: 3px !important;
-}
+    font-weight: bold !important;
+}}
 
-/* Chess pieces */
-div[class*="st-key-board_cell_"] button p {
+/* Large chess pieces */
+div[class*="st-key-board_cell_"] button p {{
     font-size: 48px !important;
     line-height: 1.1 !important;
     font-weight: 700 !important;
-}
+}}
 
-/* Main headings */
-h1 {
-    font-size: 36px !important;
-}
-
-h2 {
-    font-size: 30px !important;
-}
-
-h3 {
-    font-size: 25px !important;
-}
-
-/* General text */
-p, label, li {
-    font-size: 17px;
-}
-
-/* Sidebar headings */
-section[data-testid="stSidebar"] h1,
-section[data-testid="stSidebar"] h2,
-section[data-testid="stSidebar"] h3 {
-    font-size: 23px !important;
-}
-
-/* Sidebar text */
-section[data-testid="stSidebar"] p {
+/* New Game and other normal buttons */
+div[data-testid="stSidebar"] div[data-testid="stButton"] button {{
+    background-color: #49301F !important;
+    color: {GOLD} !important;
+    border: 1px solid #967044 !important;
+    min-height: 45px !important;
     font-size: 16px !important;
-}
+}}
 
-/* Game status messages */
-div[data-testid="stAlert"] p {
-    font-size: 17px !important;
-}
+/* Right-side buttons */
+div[data-testid="stMain"] div[data-testid="stButton"] button:not(
+    div[class*="st-key-board_cell_"] button
+) {{
+    color: {CREAM};
+}}
 
-/* Move history */
-div[data-testid="stDataFrame"] {
-    font-size: 16px;
-}
+/* Status and information boxes */
+div[data-testid="stAlert"] {{
+    border-radius: 8px;
+}}
 
-/* FEN position */
-code {
-    font-size: 15px !important;
-}
+/* Tables */
+div[data-testid="stDataFrame"] {{
+    color: {CREAM};
+}}
+
+/* Expanders */
+div[data-testid="stExpander"] {{
+    background-color: #2B1B13;
+    border: 1px solid #8A6848;
+    border-radius: 8px;
+}}
+
+div[data-testid="stExpander"] summary {{
+    color: {CREAM};
+}}
+
+/* Dividers */
+hr {{
+    border-color: #76583D !important;
+}}
+
+/* Footer */
+.footer {{
+    color: #A9957D;
+    font-size: 14px;
+}}
+
+{board_css}
 
 </style>
 """, unsafe_allow_html=True)
@@ -134,7 +211,6 @@ def initialize_game():
     }
 
     for key, value in defaults.items():
-
         if key not in st.session_state:
             st.session_state[key] = value
 
@@ -163,7 +239,6 @@ def handle_square_click(square_name):
     clicked = chess.parse_square(square_name)
     selected = st.session_state.selected_square
 
-    # Select a white piece
     if selected is None:
 
         piece = board.piece_at(clicked)
@@ -175,13 +250,10 @@ def handle_square_click(square_name):
 
     selected_index = chess.parse_square(selected)
 
-    # Deselect selected piece
     if clicked == selected_index:
-
         st.session_state.selected_square = None
         return
 
-    # Attempt player move
     try:
 
         move_uci, san = make_player_move(
@@ -199,7 +271,6 @@ def handle_square_click(square_name):
 
     except ValueError:
 
-        # Select another white piece
         piece = board.piece_at(clicked)
 
         if piece and piece.color == chess.WHITE:
@@ -211,7 +282,7 @@ def handle_square_click(square_name):
 # ---------------- HEADER ----------------
 
 st.markdown(
-    '<div class="main-title">♟️ Chess vs Groq AI</div>',
+    '<div class="main-title">♟ Chess vs Groq AI</div>',
     unsafe_allow_html=True
 )
 
@@ -340,7 +411,6 @@ with left:
             if move.from_square == selected_index
         }
 
-    # Display ranks from 8 to 1
     for rank in range(7, -1, -1):
 
         columns = st.columns(8, gap="small")
@@ -381,10 +451,7 @@ with left:
 
             with columns[file_index]:
 
-                # Unique container for chessboard CSS
-                with st.container(
-                    key=f"board_cell_{square_name}"
-                ):
+                with st.container(key=f"board_cell_{square_name}"):
 
                     st.button(
                         label,
@@ -415,19 +482,15 @@ with right:
     status = get_game_status(board)
 
     if board.is_checkmate():
-
         st.success(status)
 
     elif board.is_game_over():
-
         st.info(status)
 
     elif board.is_check():
-
         st.warning(status)
 
     else:
-
         st.info(status)
 
     st.divider()
