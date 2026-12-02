@@ -1,19 +1,22 @@
 
+import json
 import re
 import chess
 from groq import Groq
 
 
 def get_groq_move(board, api_key, model):
-    """Ask Groq AI to select a legal chess move."""
+    """Ask Groq to choose a legal chess move."""
 
     if not api_key:
         raise ValueError(
-            "Groq API key is missing. Add GROQ_API_KEY in Streamlit Secrets."
+            "Groq API key is missing. Check Streamlit Secrets."
         )
 
     if not model:
-        raise ValueError("Groq model is missing.")
+        raise ValueError(
+            "Groq model is missing. Check GROQ_MODEL in Secrets."
+        )
 
     if board.turn != chess.BLACK:
         raise ValueError("It is not the AI's turn.")
@@ -21,36 +24,14 @@ def get_groq_move(board, api_key, model):
     if board.is_game_over():
         raise ValueError("The game is already over.")
 
-    # Get all legal moves for Black
-    legal_moves = [
-        move.uci() for move in board.legal_moves
-    ]
+    legal_moves = list(board.legal_moves)
 
     if not legal_moves:
         raise ValueError("No legal moves available.")
 
-    client = Groq(
-        api_key=api_key,
-        timeout=20.0,
-        max_retries=0
-    )
+    legal_uci = [move.uci() for move in legal_moves]
 
-    prompt = f"""
-You are playing chess as Black.
-
-Current board position (FEN):
-{board.fen()}
-
-Legal moves:
-{", ".join(legal_moves)}
-
-Choose exactly ONE move from the legal moves list.
-
-Return only the UCI move.
-Example: e7e5
-
-Do not explain your answer.
-"""
+    client = Groq(api_key=api_key)
 
     response = client.chat.completions.create(
         model=model,
@@ -58,40 +39,65 @@ Do not explain your answer.
             {
                 "role": "system",
                 "content": (
-                    "You are a chess-playing assistant. "
-                    "Choose only from the supplied legal moves. "
-                    "Return one UCI move and nothing else."
+                    "You are a chess engine. "
+                    "Choose exactly one move from the supplied legal moves. "
+                    "Return only a JSON object in this format: "
+                    '{"move": "e7e5"}. '
+                    "The move must be in UCI format and must match "
+                    "one of the supplied legal moves."
                 )
             },
             {
                 "role": "user",
-                "content": prompt
+                "content": (
+                    f"Current board position: {board.fen()}\n"
+                    f"Legal moves: {', '.join(legal_uci)}\n"
+                    "Choose the best move for Black."
+                )
             }
         ],
-        temperature=0.1,
-        max_completion_tokens=64,
-        reasoning_effort="low"
+        response_format={"type": "json_object"},
+        temperature=0.2,
+        max_tokens=100
     )
 
-    answer = response.choices[0].message.content or ""
+    content = response.choices[0].message.content
 
-    # Extract UCI move from the response
-    match = re.search(
-        r"\b[a-h][1-8][a-h][1-8][qrbn]?\b",
-        answer.lower()
+    if not content:
+        raise ValueError("Groq returned an empty response.")
+
+    # First, try to read the JSON response.
+    try:
+        data = json.loads(content)
+        candidate = str(data.get("move", "")).strip().lower()
+    except (json.JSONDecodeError, AttributeError):
+        candidate = ""
+
+    # Fallback: find a UCI move in the response.
+    if not candidate:
+        match = re.search(
+            r"\b[a-h][1-8][a-h][1-8][qrbn]?\b",
+            content.lower()
+        )
+
+        if match:
+            candidate = match.group(0)
+
+    # Accept only a move that is actually legal.
+    if candidate in legal_uci:
+        return chess.Move.from_uci(candidate)
+
+    # Fallback: try interpreting the response as SAN notation.
+    for token in re.findall(r"[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?", content):
+        try:
+            move = board.parse_san(token)
+
+            if move in legal_moves:
+                return move
+
+        except ValueError:
+            continue
+
+    raise ValueError(
+        "Groq did not return a valid legal chess move. Please retry."
     )
-
-    if not match:
-        raise ValueError(
-            "Groq did not return a valid chess move. Please retry."
-        )
-
-    move_uci = match.group(0)
-
-    # Confirm that the move is legal
-    if move_uci not in legal_moves:
-        raise ValueError(
-            "Groq selected an illegal move. Please retry."
-        )
-
-    return chess.Move.from_uci(move_uci)
