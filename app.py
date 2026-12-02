@@ -21,27 +21,105 @@ st.set_page_config(
 )
 
 
+
 # ---------------- CUSTOM CSS ----------------
 
 st.markdown("""
 <style>
+
+/* Main application background */
+.stApp {
+    background: linear-gradient(135deg, #0b1220, #172554);
+    color: #f8fafc;
+}
+
+/* Sidebar */
+section[data-testid="stSidebar"] {
+    background: #111827;
+    border-right: 1px solid #334155;
+}
+
+section[data-testid="stSidebar"] * {
+    color: #e2e8f0;
+}
+
+/* Main headings */
 .main-title {
     text-align: center;
-    font-size: 38px;
-    font-weight: bold;
+    font-size: 42px;
+    font-weight: 800;
+    color: #facc15;
+    letter-spacing: 1px;
+    margin-bottom: 10px;
 }
 
 .sub-title {
     text-align: center;
-    color: gray;
-    margin-bottom: 20px;
+    color: #94a3b8;
+    font-size: 16px;
+    margin-bottom: 25px;
 }
 
-div[data-testid="stButton"] button {
-    min-height: 48px;
-    font-size: 25px;
-    border-radius: 8px;
+/* Section headings */
+h1, h2, h3 {
+    color: #f8fafc !important;
 }
+
+/* Chessboard buttons */
+div[data-testid="stButton"] button {
+    min-height: 58px;
+    font-size: 29px;
+    font-weight: bold;
+    border-radius: 10px;
+    border: 1px solid #475569;
+    background: #263449;
+    color: #f8fafc;
+    transition: all 0.2s ease;
+}
+
+/* Button hover effect */
+div[data-testid="stButton"] button:hover {
+    background: #0d9488;
+    border-color: #2dd4bf;
+    color: white;
+    transform: scale(1.04);
+}
+
+/* Primary buttons */
+div[data-testid="stButton"] button[kind="primary"] {
+    background: #0d9488;
+    color: white;
+    border: 1px solid #2dd4bf;
+}
+
+/* Game information */
+div[data-testid="stAlert"] {
+    border-radius: 10px;
+}
+
+/* Data table */
+div[data-testid="stDataFrame"] {
+    border: 1px solid #475569;
+    border-radius: 10px;
+}
+
+/* Expanders */
+div[data-testid="stExpander"] {
+    background: #1e293b;
+    border: 1px solid #475569;
+    border-radius: 10px;
+}
+
+/* Horizontal divider */
+hr {
+    border-color: #334155;
+}
+
+/* Footer */
+.stCaption {
+    color: #94a3b8;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
