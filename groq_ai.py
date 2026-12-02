@@ -5,17 +5,13 @@ from groq import Groq
 
 
 def get_groq_move(board, api_key, model):
-    """Ask Groq to choose a legal chess move."""
+    """Ask Groq AI to choose a legal chess move."""
 
     if not api_key:
-        raise ValueError(
-            "Groq API key is missing. Configure GROQ_API_KEY in Streamlit Secrets."
-        )
+        raise ValueError("Groq API key is missing.")
 
     if not model:
-        raise ValueError(
-            "Groq model is missing. Configure GROQ_MODEL in Streamlit Secrets."
-        )
+        raise ValueError("Groq model is missing.")
 
     if board.turn != chess.BLACK:
         raise ValueError("It is not the AI's turn.")
@@ -25,13 +21,13 @@ def get_groq_move(board, api_key, model):
     if not legal_moves:
         raise ValueError("No legal moves available.")
 
-    # Create UCI and SAN move lists.
     legal_uci = [move.uci() for move in legal_moves]
 
-    legal_san = {
-        board.san(move).lower().replace("+", "").replace("#", ""): move
-        for move in legal_moves
-    }
+    legal_san = {}
+
+    for move in legal_moves:
+        san = board.san(move)
+        legal_san[san.lower()] = move
 
     client = Groq(api_key=api_key)
 
@@ -39,32 +35,27 @@ def get_groq_move(board, api_key, model):
         model=model,
         messages=[
             {
-                "role": "system",
-                "content": (
-                    "You are a chess AI playing as Black. "
-                    "Choose exactly one move from the supplied legal moves. "
-                    "Return only the move in UCI format. "
-                    "Example: e7e5. No explanations."
-                )
-            },
-            {
                 "role": "user",
                 "content": (
+                    "You are playing chess as Black.\n"
+                    "Choose exactly ONE move from the legal moves below.\n"
+                    "Return only its UCI notation, for example e7e5.\n\n"
                     f"Board position: {board.fen()}\n\n"
-                    f"Legal UCI moves: {', '.join(legal_uci)}\n\n"
-                    f"Legal SAN moves: {', '.join(legal_san.keys())}\n\n"
-                    "Choose one legal move and return its UCI notation."
+                    f"Legal moves: {', '.join(legal_uci)}\n\n"
+                    "Return one legal move only."
                 )
             }
         ],
+        reasoning_effort="low",
+        max_completion_tokens=2048,
         temperature=0.1,
-        max_tokens=100
+        include_reasoning=False
     )
 
-    answer = response.choices[0].message.content or ""
-    answer = answer.strip()
+    choice = response.choices[0]
+    answer = choice.message.content or ""
 
-    # First try to find a UCI move.
+    # Check UCI notation.
     matches = re.findall(
         r"(?i)(?<![a-z0-9])([a-h][1-8][a-h][1-8][qrbn]?)(?![a-z0-9])",
         answer
@@ -76,34 +67,23 @@ def get_groq_move(board, api_key, model):
         if candidate in legal_uci:
             return chess.Move.from_uci(candidate)
 
-    # Also accept UCI moves written with a hyphen.
-    matches = re.findall(
-        r"(?i)\b([a-h][1-8])\s*-\s*([a-h][1-8])([qrbn]?)\b",
-        answer
-    )
+    # Check SAN notation.
+    cleaned = answer.strip().replace("+", "").replace("#", "")
 
-    for start, end, promotion in matches:
-        candidate = (start + end + promotion).lower()
+    for token in re.findall(r"[a-zA-Z0-9=+#-]+", cleaned):
 
-        if candidate in legal_uci:
-            return chess.Move.from_uci(candidate)
-
-    # If Groq returns SAN notation instead of UCI, accept it.
-    tokens = re.findall(r"[a-zA-Z0-9=+#-]+", answer)
-
-    for token in tokens:
-
-        san = (
-            token.lower()
-            .replace("+", "")
-            .replace("#", "")
-            .replace("!", "")
-            .replace("?", "")
-        )
+        san = token.lower().replace("!", "").replace("?", "")
 
         if san in legal_san:
             return legal_san[san]
 
+    # Show useful diagnostic information if no move is returned.
+    if not answer.strip():
+        raise ValueError(
+            f"Groq returned an empty answer. Finish reason: {choice.finish_reason}. "
+            "Try increasing max_completion_tokens."
+        )
+
     raise ValueError(
-        "Groq returned an unrecognized move. Response: " + answer[:150]
+        f"Groq returned an invalid move: {answer[:150]}"
     )
