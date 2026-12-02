@@ -21,138 +21,82 @@ st.set_page_config(
 )
 
 
-# ---------------- PREMIUM CHESS THEME ----------------
+# ---------------- CUSTOM CSS ----------------
 
 st.markdown("""
 <style>
 
-/* Main background */
-.stApp {
-    background: #1b100d;
-    color: #eadfc5;
-}
-
-/* Main content */
-.block-container {
-    padding-top: 2rem;
-    padding-bottom: 2rem;
-    max-width: 1500px;
-}
-
-/* Sidebar */
-section[data-testid="stSidebar"] {
-    background: #241811;
-    border-right: 1px solid #57402a;
-}
-
-section[data-testid="stSidebar"] * {
-    color: #e9d9b8;
-}
-
 /* Main title */
 .main-title {
     text-align: center;
-    color: #e8b94f;
     font-size: 42px;
     font-weight: 800;
-    letter-spacing: 1px;
 }
 
 .sub-title {
     text-align: center;
-    color: #a99779;
-    font-size: 15px;
-    margin-bottom: 25px;
+    font-size: 17px;
+    margin-bottom: 28px;
 }
 
-/* Headings */
-h1, h2, h3 {
-    color: #eadfc5 !important;
+/* Chessboard squares */
+div[class*="st-key-board_cell_"] button {
+    min-height: 82px !important;
+    height: 82px !important;
+    padding: 0 !important;
+    border-radius: 3px !important;
 }
 
-/* Chessboard buttons */
-
-div[data-testid="stButton"] button {
-    min-height: 78px;
-    font-size: 50px !important;
-    line-height: 1.2;
-    font-family: "Segoe UI Symbol", "DejaVu Sans", sans-serif;
-    font-weight: bold;
-    border-radius: 3px;
-    border: 1px solid #8a6948;
-    padding: 0;
-    transition: all 0.15s ease;
+/* Chess pieces */
+div[class*="st-key-board_cell_"] button p {
+    font-size: 48px !important;
+    line-height: 1.1 !important;
+    font-weight: 700 !important;
 }
 
-
-/* Light wooden squares */
-div[data-testid="stButton"] button[kind="secondary"] {
-    background: #d2b48c;
-    color: #21150e;
-    border-color: #b99568;
+/* Main headings */
+h1 {
+    font-size: 36px !important;
 }
 
-/* Dark wooden squares */
-div[data-testid="stButton"] button[kind="primary"] {
-    background: #79583e;
-    color: #ffffff;
-    border-color: #a27b52;
+h2 {
+    font-size: 30px !important;
 }
 
-/* Hover */
-div[data-testid="stButton"] button:hover {
-    background: #e5b84b !important;
-    color: #21150e !important;
-    border: 2px solid #f5d477 !important;
-    transform: scale(1.04);
+h3 {
+    font-size: 25px !important;
 }
 
-/* Sidebar buttons */
-section[data-testid="stSidebar"] div[data-testid="stButton"] button {
-    background: #4a3523;
-    color: #f2d18a;
-    border: 1px solid #98713e;
-    min-height: 45px;
+/* General text */
+p, label, li {
+    font-size: 17px;
+}
+
+/* Sidebar headings */
+section[data-testid="stSidebar"] h1,
+section[data-testid="stSidebar"] h2,
+section[data-testid="stSidebar"] h3 {
+    font-size: 23px !important;
+}
+
+/* Sidebar text */
+section[data-testid="stSidebar"] p {
+    font-size: 16px !important;
+}
+
+/* Game status messages */
+div[data-testid="stAlert"] p {
+    font-size: 17px !important;
+}
+
+/* Move history */
+div[data-testid="stDataFrame"] {
     font-size: 16px;
 }
 
-/* Gold horizontal lines */
-hr {
-    border-color: #57402a;
-}
-
-/* Alerts */
-div[data-testid="stAlert"] {
-    background: #302116;
-    border: 1px solid #98713e;
-    color: #f0dfbd;
-    border-radius: 8px;
-}
-
-/* Tables */
-div[data-testid="stDataFrame"] {
-    border: 1px solid #6a4d31;
-    border-radius: 8px;
-}
-
-/* Expanders */
-div[data-testid="stExpander"] {
-    background: #2b1c14;
-    border: 1px solid #6a4d31;
-    border-radius: 8px;
-}
-
-/* Captions */
-.stCaption {
-    color: #ad9877;
-}
-
-/* Footer */
-.footer {
-    text-align: center;
-    color: #9d8868;
-    font-size: 13px;
-    padding: 15px;
+/* FEN position */
+code {
+    font-size: 15px !important;
 }
 
 </style>
@@ -255,6 +199,7 @@ def handle_square_click(square_name):
 
     except ValueError:
 
+        # Select another white piece
         piece = board.piece_at(clicked)
 
         if piece and piece.color == chess.WHITE:
@@ -266,14 +211,12 @@ def handle_square_click(square_name):
 # ---------------- HEADER ----------------
 
 st.markdown(
-    '<div class="main-title">♟ CHESS vs GROQ AI</div>',
+    '<div class="main-title">♟️ Chess vs Groq AI</div>',
     unsafe_allow_html=True
 )
 
 st.markdown(
-    '<div class="sub-title">'
-    'A premium chess experience powered by artificial intelligence'
-    '</div>',
+    '<div class="sub-title">Play chess against an AI opponent powered by Groq</div>',
     unsafe_allow_html=True
 )
 
@@ -284,29 +227,29 @@ st.divider()
 
 with st.sidebar:
 
-    st.markdown("## ♟ GAME MENU")
+    st.header("♟ GAME MENU")
 
     st.button(
-        "＋  New Game",
+        "＋ New Game",
         on_click=new_game,
         width="stretch"
     )
 
     st.divider()
 
-    st.markdown("### HOW TO PLAY")
+    st.subheader("HOW TO PLAY")
 
-    st.write("♙  You play as White.")
-    st.write("♟  Select a white chess piece.")
-    st.write("↗  Select its destination square.")
-    st.write("🤖 Groq AI responds as Black.")
+    st.write("♟ You play as White.")
+    st.write("♟ Select a white chess piece.")
+    st.write("↗ Select its destination square.")
+    st.write("♛ Groq AI responds as Black.")
 
     st.divider()
 
-    st.markdown("### PLAYERS")
+    st.subheader("PLAYERS")
 
-    st.write("♔  Player: White")
-    st.write("♚  Opponent: Groq AI")
+    st.write("♔ Player: White")
+    st.write("♚ Opponent: Groq AI")
 
     st.divider()
 
@@ -337,7 +280,7 @@ def get_groq_settings():
 
 board = st.session_state.board
 
-if st.session_state.pending_ai:
+if st.session_state.pending_ai and not board.is_game_over():
 
     api_key, model = get_groq_settings()
 
@@ -378,7 +321,7 @@ left, right = st.columns([1.5, 1])
 
 with left:
 
-    st.markdown("### ♟ CHESSBOARD")
+    st.subheader("♟ CHESSBOARD")
 
     selected = st.session_state.selected_square
 
@@ -397,6 +340,7 @@ with left:
             if move.from_square == selected_index
         }
 
+    # Display ranks from 8 to 1
     for rank in range(7, -1, -1):
 
         columns = st.columns(8, gap="small")
@@ -429,35 +373,36 @@ with left:
                     last.to_square
                 )
 
-            # Alternate wooden square colours.
-            is_dark_square = (rank + file_index) % 2 == 0
-
-            # Highlight selected and destination squares.
-            if is_selected or is_target or is_last_move:
-                button_type = "primary"
-            else:
-                button_type = (
-                    "primary" if is_dark_square
-                    else "secondary"
-                )
+            button_type = (
+                "primary"
+                if is_selected or is_target or is_last_move
+                else "secondary"
+            )
 
             with columns[file_index]:
 
-                st.button(
-                    label,
-                    key=f"square_{square_name}",
-                    type=button_type,
-                    width="stretch",
-                    disabled=(
-                        board.turn != chess.WHITE
-                        or board.is_game_over()
-                    ),
-                    on_click=handle_square_click,
-                    args=(square_name,)
-                )
+                # Unique container for chessboard CSS
+                with st.container(
+                    key=f"board_cell_{square_name}"
+                ):
+
+                    st.button(
+                        label,
+                        key=f"square_{square_name}",
+                        type=button_type,
+                        width="stretch",
+                        disabled=(
+                            board.turn != chess.WHITE
+                            or board.is_game_over()
+                        ),
+                        on_click=handle_square_click,
+                        args=(square_name,)
+                    )
 
     st.caption(
-        "Select a white piece and then its destination square."
+        "Select a white piece and then its destination square. "
+        "Highlighted squares show selected pieces, legal moves, "
+        "or the last move."
     )
 
 
@@ -465,7 +410,7 @@ with left:
 
 with right:
 
-    st.markdown("### ♛ GAME STATUS")
+    st.subheader("♛ GAME STATUS")
 
     status = get_game_status(board)
 
@@ -487,7 +432,7 @@ with right:
 
     st.divider()
 
-    st.markdown("### 📜 MOVE HISTORY")
+    st.subheader("📜 MOVE HISTORY")
 
     history = get_move_history(board)
 
@@ -534,9 +479,6 @@ if st.session_state.ai_error:
 
 st.divider()
 
-st.markdown(
-    '<div class="footer">'
-    '♟ Built with Python | Streamlit | python-chess | Groq AI'
-    '</div>',
-    unsafe_allow_html=True
+st.caption(
+    "Built with Python | Streamlit | python-chess | Groq API"
 )
