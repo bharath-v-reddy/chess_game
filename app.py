@@ -71,14 +71,19 @@ h1, h2, h3 {
 }
 
 /* Chessboard buttons */
+
 div[data-testid="stButton"] button {
-    min-height: 65px;
-    font-size: 34px;
+    min-height: 78px;
+    font-size: 50px !important;
+    line-height: 1.2;
+    font-family: "Segoe UI Symbol", "DejaVu Sans", sans-serif;
     font-weight: bold;
     border-radius: 3px;
     border: 1px solid #8a6948;
+    padding: 0;
     transition: all 0.15s ease;
 }
+
 
 /* Light wooden squares */
 div[data-testid="stButton"] button[kind="secondary"] {
