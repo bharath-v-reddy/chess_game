@@ -26,7 +26,17 @@ st.set_page_config(
 st.markdown("""
 <style>
 
-/* Main headings */
+/* ORIGINAL DARK BROWN BACKGROUND */
+.stApp {
+    background-color: #1b0e0b;
+    color: #ead9b8;
+}
+
+section[data-testid="stSidebar"] {
+    background-color: #2b1a10;
+}
+
+/* MAIN HEADINGS */
 .main-title {
     text-align: center;
     font-size: 38px;
@@ -40,14 +50,23 @@ st.markdown("""
     margin-bottom: 20px;
 }
 
-/* Sidebar New Game button only */
+/* HEADINGS AND TEXT */
+h1, h2, h3 {
+    color: #e8d5b5;
+}
+
+p, label {
+    color: #ead9b8;
+}
+
+/* NEW GAME BUTTON */
 div.st-key-new_game_btn button {
     background-color: #654832 !important;
     color: #f5dfb5 !important;
     border: 1px solid #b58b55 !important;
     border-radius: 8px !important;
-    font-weight: bold !important;
     min-height: 45px !important;
+    font-weight: bold !important;
 }
 
 div.st-key-new_game_btn button:hover {
@@ -56,16 +75,22 @@ div.st-key-new_game_btn button:hover {
     border: 1px solid #e3bd7d !important;
 }
 
-/* Chessboard buttons */
+/* BIGGER CHESS PIECES */
 div[data-testid="stButton"] button {
     min-height: 65px;
     font-size: 32px;
     border-radius: 5px;
 }
 
-/* General text */
-h1, h2, h3 {
-    color: #e8d5b5;
+/* SIDEBAR TEXT */
+section[data-testid="stSidebar"] h2,
+section[data-testid="stSidebar"] h3 {
+    color: #e8c58a;
+}
+
+/* TABLE TEXT */
+div[data-testid="stDataFrame"] {
+    color: #ead9b8;
 }
 
 </style>
@@ -103,6 +128,7 @@ def initialize_game():
     }
 
     for key, value in defaults.items():
+
         if key not in st.session_state:
             st.session_state[key] = value
 
@@ -131,6 +157,7 @@ def handle_square_click(square_name):
     clicked = chess.parse_square(square_name)
     selected = st.session_state.selected_square
 
+    # Select white piece
     if selected is None:
 
         piece = board.piece_at(clicked)
@@ -142,10 +169,13 @@ def handle_square_click(square_name):
 
     selected_index = chess.parse_square(selected)
 
+    # Deselect piece
     if clicked == selected_index:
+
         st.session_state.selected_square = None
         return
 
+    # Make player move
     try:
 
         move_uci, san = make_player_move(
@@ -174,12 +204,14 @@ def handle_square_click(square_name):
 # ---------------- HEADER ----------------
 
 st.markdown(
-    '<div class="main-title">♟️ CHESS VS GROQ AI</div>',
+    '<div class="main-title">♟ CHESS VS GROQ AI</div>',
     unsafe_allow_html=True
 )
 
 st.markdown(
-    '<div class="sub-title">Play chess against an AI opponent powered by Groq</div>',
+    '<div class="sub-title">'
+    'Play chess against an AI opponent powered by Groq'
+    '</div>',
     unsafe_allow_html=True
 )
 
