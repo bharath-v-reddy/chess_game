@@ -5,10 +5,12 @@ from groq import Groq
 
 
 def get_groq_move(board, api_key, model):
-    """Ask Groq AI to choose a legal chess move."""
+    """Ask Groq AI to select a legal chess move."""
 
     if not api_key:
-        raise ValueError("Groq API key is missing.")
+        raise ValueError(
+            "Groq API key is missing. Add GROQ_API_KEY in Streamlit Secrets."
+        )
 
     if not model:
         raise ValueError("Groq model is missing.")
@@ -16,74 +18,80 @@ def get_groq_move(board, api_key, model):
     if board.turn != chess.BLACK:
         raise ValueError("It is not the AI's turn.")
 
-    legal_moves = list(board.legal_moves)
+    if board.is_game_over():
+        raise ValueError("The game is already over.")
+
+    # Get all legal moves for Black
+    legal_moves = [
+        move.uci() for move in board.legal_moves
+    ]
 
     if not legal_moves:
         raise ValueError("No legal moves available.")
 
-    legal_uci = [move.uci() for move in legal_moves]
+    client = Groq(
+        api_key=api_key,
+        timeout=20.0,
+        max_retries=0
+    )
 
-    legal_san = {}
+    prompt = f"""
+You are playing chess as Black.
 
-    for move in legal_moves:
-        san = board.san(move)
-        legal_san[san.lower()] = move
+Current board position (FEN):
+{board.fen()}
 
-    client = Groq(api_key=api_key)
+Legal moves:
+{", ".join(legal_moves)}
+
+Choose exactly ONE move from the legal moves list.
+
+Return only the UCI move.
+Example: e7e5
+
+Do not explain your answer.
+"""
 
     response = client.chat.completions.create(
         model=model,
         messages=[
             {
-                "role": "user",
+                "role": "system",
                 "content": (
-                    "You are playing chess as Black.\n"
-                    "Choose exactly ONE move from the legal moves below.\n"
-                    "Return only its UCI notation, for example e7e5.\n\n"
-                    f"Board position: {board.fen()}\n\n"
-                    f"Legal moves: {', '.join(legal_uci)}\n\n"
-                    "Return one legal move only."
+                    "You are a chess-playing assistant. "
+                    "Choose only from the supplied legal moves. "
+                    "Return one UCI move and nothing else."
                 )
+            },
+            {
+                "role": "user",
+                "content": prompt
             }
         ],
-        reasoning_effort="low",
-        max_completion_tokens=2048,
         temperature=0.1,
-        include_reasoning=False
+        max_completion_tokens=64,
+        reasoning_effort="low"
     )
 
-    choice = response.choices[0]
-    answer = choice.message.content or ""
+    answer = response.choices[0].message.content or ""
 
-    # Check UCI notation.
-    matches = re.findall(
-        r"(?i)(?<![a-z0-9])([a-h][1-8][a-h][1-8][qrbn]?)(?![a-z0-9])",
-        answer
+    # Extract UCI move from the response
+    match = re.search(
+        r"\b[a-h][1-8][a-h][1-8][qrbn]?\b",
+        answer.lower()
     )
 
-    for candidate in matches:
-        candidate = candidate.lower()
-
-        if candidate in legal_uci:
-            return chess.Move.from_uci(candidate)
-
-    # Check SAN notation.
-    cleaned = answer.strip().replace("+", "").replace("#", "")
-
-    for token in re.findall(r"[a-zA-Z0-9=+#-]+", cleaned):
-
-        san = token.lower().replace("!", "").replace("?", "")
-
-        if san in legal_san:
-            return legal_san[san]
-
-    # Show useful diagnostic information if no move is returned.
-    if not answer.strip():
+    if not match:
         raise ValueError(
-            f"Groq returned an empty answer. Finish reason: {choice.finish_reason}. "
-            "Try increasing max_completion_tokens."
+            "Groq did not return a valid chess move. Please retry."
         )
 
-    raise ValueError(
-        f"Groq returned an invalid move: {answer[:150]}"
-    )
+    move_uci = match.group(0)
+
+    # Confirm that the move is legal
+    if move_uci not in legal_moves:
+        raise ValueError(
+            "Groq selected an illegal move. Please retry."
+        )
+
+    return chess.Move.from_uci(move_uci)
