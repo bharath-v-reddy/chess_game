@@ -26,71 +26,117 @@ st.set_page_config(
 st.markdown("""
 <style>
 
-/* ORIGINAL DARK BROWN BACKGROUND */
+/* Main application background */
 .stApp {
-    background-color: #1b0e0b;
-    color: #ead9b8;
+    background-color: #1c0e0a;
+    color: #ead7b5;
 }
 
+/* Sidebar background */
 section[data-testid="stSidebar"] {
     background-color: #2b1a10;
+    border-right: 1px solid #76583f;
 }
 
-/* MAIN HEADINGS */
+/* Main headings */
+h1, h2, h3 {
+    color: #ead7b5 !important;
+}
+
+/* Main title */
 .main-title {
     text-align: center;
-    font-size: 38px;
-    font-weight: bold;
-    color: #e8c58a;
+    font-size: 42px;
+    font-weight: 800;
+    color: #e8c98a;
 }
 
+/* Subtitle */
 .sub-title {
     text-align: center;
-    color: #c5a77d;
-    margin-bottom: 20px;
+    color: #c8ad82;
+    font-size: 17px;
+    margin-bottom: 25px;
 }
 
-/* HEADINGS AND TEXT */
-h1, h2, h3 {
-    color: #e8d5b5;
+/* General text */
+p, label, li {
+    color: #ead7b5;
 }
 
-p, label {
-    color: #ead9b8;
-}
-
-/* NEW GAME BUTTON */
-div.st-key-new_game_btn button {
-    background-color: #654832 !important;
-    color: #f5dfb5 !important;
-    border: 1px solid #b58b55 !important;
-    border-radius: 8px !important;
-    min-height: 45px !important;
-    font-weight: bold !important;
-}
-
-div.st-key-new_game_btn button:hover {
-    background-color: #896344 !important;
-    color: #ffffff !important;
-    border: 1px solid #e3bd7d !important;
-}
-
-/* BIGGER CHESS PIECES */
+/* Chessboard buttons */
+div[data-testid="stHorizontalBlock"] 
+div[data-testid="stColumn"] 
 div[data-testid="stButton"] button {
-    min-height: 65px;
-    font-size: 32px;
+    min-height: 76px;
+    height: 76px;
+    width: 100%;
+    font-size: 42px !important;
+    font-weight: bold;
     border-radius: 5px;
+    padding: 0;
+    line-height: 1;
+    background-color: #76583f;
+    color: #f5e6c8;
+    border: 1px solid #a17b55;
 }
 
-/* SIDEBAR TEXT */
+/* Chess piece size */
+div[data-testid="stButton"] button p {
+    font-size: 42px !important;
+    font-weight: bold;
+    color: #f5e6c8 !important;
+}
+
+/* Hover effect */
+div[data-testid="stButton"] button:hover {
+    border: 2px solid #e8c15b;
+    color: #ffffff;
+}
+
+/* Selected and highlighted squares */
+div[data-testid="stButton"] button[kind="primary"] {
+    background-color: #c49a52 !important;
+    color: #24150e !important;
+    border: 2px solid #f0d18a;
+}
+
+/* Sidebar headings */
+section[data-testid="stSidebar"] h1,
 section[data-testid="stSidebar"] h2,
 section[data-testid="stSidebar"] h3 {
-    color: #e8c58a;
+    color: #e8c98a !important;
 }
 
-/* TABLE TEXT */
+/* Sidebar buttons */
+section[data-testid="stSidebar"] div[data-testid="stButton"] button {
+    min-height: 48px;
+    height: 48px;
+    font-size: 16px !important;
+    background-color: #76583f;
+    color: #f5e6c8;
+    border: 1px solid #a17b55;
+}
+
+/* Dividers */
+hr {
+    border-color: #76583f;
+}
+
+/* Expanders */
+div[data-testid="stExpander"] {
+    border: 1px solid #a17b55;
+    border-radius: 8px;
+}
+
+/* Dataframe */
 div[data-testid="stDataFrame"] {
-    color: #ead9b8;
+    color: #ead7b5;
+}
+
+/* Captions */
+.stCaption {
+    color: #bda687 !important;
 }
 
 </style>
@@ -157,7 +203,7 @@ def handle_square_click(square_name):
     clicked = chess.parse_square(square_name)
     selected = st.session_state.selected_square
 
-    # Select white piece
+    # Select a white piece
     if selected is None:
 
         piece = board.piece_at(clicked)
@@ -169,7 +215,7 @@ def handle_square_click(square_name):
 
     selected_index = chess.parse_square(selected)
 
-    # Deselect piece
+    # Deselect selected piece
     if clicked == selected_index:
 
         st.session_state.selected_square = None
@@ -204,14 +250,12 @@ def handle_square_click(square_name):
 # ---------------- HEADER ----------------
 
 st.markdown(
-    '<div class="main-title">♟ CHESS VS GROQ AI</div>',
+    '<div class="main-title">♟️ CHESS VS GROQ AI</div>',
     unsafe_allow_html=True
 )
 
 st.markdown(
-    '<div class="sub-title">'
-    'Play chess against an AI opponent powered by Groq'
-    '</div>',
+    '<div class="sub-title">Play chess against an AI opponent powered by Groq</div>',
     unsafe_allow_html=True
 )
 
@@ -225,8 +269,7 @@ with st.sidebar:
     st.header("♟ GAME MENU")
 
     st.button(
-        "+ New Game",
-        key="new_game_btn",
+        "＋ New Game",
         on_click=new_game,
         width="stretch"
     )
@@ -252,7 +295,7 @@ with st.sidebar:
     st.caption("Powered by Python • Streamlit • Groq")
 
 
-# ---------------- GROQ SETTINGS ----------------
+# ---------------- GROQ API SETTINGS ----------------
 
 def get_groq_settings():
 
