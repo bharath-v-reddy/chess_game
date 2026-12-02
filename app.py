@@ -301,14 +301,14 @@ def get_groq_settings():
 
         model = st.secrets.get(
             "GROQ_MODEL",
-            "openai/gpt-oss-120b"
+            "openai/gpt-oss-20b"
         )
 
         return api_key, model
 
     except Exception:
 
-        return "", "openai/gpt-oss-120b"
+        return "", "openai/gpt-oss-20b"
 
 
 # ---------------- RUN AI MOVE ----------------
