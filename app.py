@@ -21,24 +21,24 @@ st.set_page_config(
 )
 
 
-# ---------------- CUSTOM CSS ----------------
+# ---------------- COLOUR THEME AND CSS ----------------
 
 st.markdown("""
 <style>
 
-/* Main application background */
+/* Main background - keep dark brown theme */
 .stApp {
     background-color: #1c0e0a;
     color: #ead7b5;
 }
 
-/* Sidebar background */
+/* Sidebar */
 section[data-testid="stSidebar"] {
     background-color: #2b1a10;
     border-right: 1px solid #76583f;
 }
 
-/* Main headings */
+/* Headings */
 h1, h2, h3 {
     color: #ead7b5 !important;
 }
@@ -46,7 +46,7 @@ h1, h2, h3 {
 /* Main title */
 .main-title {
     text-align: center;
-    font-size: 42px;
+    font-size: 38px;
     font-weight: 800;
     color: #e8c98a;
 }
@@ -55,50 +55,13 @@ h1, h2, h3 {
 .sub-title {
     text-align: center;
     color: #c8ad82;
-    font-size: 17px;
-    margin-bottom: 25px;
+    font-size: 15px;
+    margin-bottom: 20px;
 }
 
-/* General text */
+/* Normal text */
 p, label, li {
     color: #ead7b5;
-}
-
-/* Chessboard buttons */
-div[data-testid="stHorizontalBlock"] 
-div[data-testid="stColumn"] 
-div[data-testid="stButton"] button {
-    min-height: 76px;
-    height: 76px;
-    width: 100%;
-    font-size: 42px !important;
-    font-weight: bold;
-    border-radius: 5px;
-    padding: 0;
-    line-height: 1;
-    background-color: #76583f;
-    color: #f5e6c8;
-    border: 1px solid #a17b55;
-}
-
-/* Chess piece size */
-div[data-testid="stButton"] button p {
-    font-size: 42px !important;
-    font-weight: bold;
-    color: #f5e6c8 !important;
-}
-
-/* Hover effect */
-div[data-testid="stButton"] button:hover {
-    border: 2px solid #e8c15b;
-    color: #ffffff;
-}
-
-/* Selected and highlighted squares */
-div[data-testid="stButton"] button[kind="primary"] {
-    background-color: #c49a52 !important;
-    color: #24150e !important;
-    border: 2px solid #f0d18a;
 }
 
 /* Sidebar headings */
@@ -108,35 +71,68 @@ section[data-testid="stSidebar"] h3 {
     color: #e8c98a !important;
 }
 
-/* Sidebar buttons */
+/* New Game button - normal size */
 section[data-testid="stSidebar"] div[data-testid="stButton"] button {
-    min-height: 48px;
-    height: 48px;
+    min-height: 45px;
+    height: 45px;
     font-size: 16px !important;
+    font-weight: 600;
     background-color: #76583f;
     color: #f5e6c8;
-    border: 1px solid #a17b55;
-}
-
-/* Dividers */
-hr {
-    border-color: #76583f;
-}
-
-/* Expanders */
-div[data-testid="stExpander"] {
     border: 1px solid #a17b55;
     border-radius: 8px;
 }
 
-/* Dataframe */
-div[data-testid="stDataFrame"] {
-    color: #ead7b5;
+/* New Game button text */
+section[data-testid="stSidebar"] div[data-testid="stButton"] button p {
+    font-size: 16px !important;
+    color: #f5e6c8 !important;
+}
+
+/* Chessboard squares ONLY */
+[class*="st-key-sq_"] button {
+    min-height: 76px !important;
+    height: 76px !important;
+    width: 100% !important;
+    padding: 0 !important;
+    border-radius: 5px !important;
+    font-size: 42px !important;
+    font-weight: bold !important;
+    line-height: 1 !important;
+}
+
+/* Chess piece text ONLY */
+[class*="st-key-sq_"] button p {
+    font-size: 42px !important;
+    font-weight: bold !important;
+    line-height: 1 !important;
+    margin: 0 !important;
+}
+
+/* Chessboard hover */
+[class*="st-key-sq_"] button:hover {
+    border: 2px solid #e8c15b !important;
+    filter: brightness(1.12);
+}
+
+/* Dividers */
+hr {
+    border-color: #76583f !important;
+}
+
+/* Game status alerts */
+div[data-testid="stAlert"] {
+    border-radius: 8px;
 }
 
 /* Captions */
 .stCaption {
     color: #bda687 !important;
+}
+
+/* FEN code */
+code {
+    font-size: 14px;
 }
 
 </style>
@@ -221,7 +217,7 @@ def handle_square_click(square_name):
         st.session_state.selected_square = None
         return
 
-    # Make player move
+    # Attempt player move
     try:
 
         move_uci, san = make_player_move(
@@ -250,7 +246,7 @@ def handle_square_click(square_name):
 # ---------------- HEADER ----------------
 
 st.markdown(
-    '<div class="main-title">♟️ CHESS VS GROQ AI</div>',
+    '<div class="main-title">♟ CHESS VS GROQ AI</div>',
     unsafe_allow_html=True
 )
 
@@ -295,7 +291,7 @@ with st.sidebar:
     st.caption("Powered by Python • Streamlit • Groq")
 
 
-# ---------------- GROQ API SETTINGS ----------------
+# ---------------- GROQ SETTINGS ----------------
 
 def get_groq_settings():
 
@@ -369,6 +365,7 @@ with left:
         if selected else None
     )
 
+    # Find legal destination squares
     legal_targets = set()
 
     if selected_index is not None and board.turn == chess.WHITE:
@@ -378,6 +375,73 @@ with left:
             for move in board.legal_moves
             if move.from_square == selected_index
         }
+
+    # Generate individual square styles
+    board_css = ""
+
+    for rank in range(7, -1, -1):
+
+        for file_index in range(8):
+
+            square = chess.square(file_index, rank)
+            square_name = chess.square_name(square)
+
+            piece = board.piece_at(square)
+
+            # Alternating chessboard colours
+            if (file_index + rank) % 2 == 1:
+                square_color = "#d7b88f"
+                border_color = "#e2c49d"
+            else:
+                square_color = "#805e45"
+                border_color = "#a17b55"
+
+            # Piece colours
+            if piece:
+
+                if piece.color == chess.WHITE:
+                    piece_color = "#fff1d6"
+                else:
+                    piece_color = "#21130d"
+
+            else:
+                piece_color = "#21130d"
+
+            # Highlight selected square
+            if square == selected_index:
+                square_color = "#d5a94f"
+                piece_color = "#21130d"
+
+            # Highlight legal moves
+            elif square in legal_targets:
+                square_color = "#b99a63"
+
+            # Highlight last move
+            elif st.session_state.last_move:
+
+                last = chess.Move.from_uci(
+                    st.session_state.last_move
+                )
+
+                if square in (last.from_square, last.to_square):
+                    square_color = "#b58b51"
+
+            board_css += f"""
+            .st-key-sq_{square_name} button {{
+                background-color: {square_color} !important;
+                color: {piece_color} !important;
+                border: 1px solid {border_color} !important;
+            }}
+
+            .st-key-sq_{square_name} button p {{
+                color: {piece_color} !important;
+            }}
+            """
+
+    st.markdown(
+        f"<style>{board_css}</style>",
+        unsafe_allow_html=True
+    )
 
     # Display ranks from 8 to 1
     for rank in range(7, -1, -1):
@@ -396,42 +460,23 @@ with left:
                 if piece else " "
             )
 
-            is_selected = square == selected_index
-            is_target = square in legal_targets
-
-            is_last_move = False
-
-            if st.session_state.last_move:
-
-                last = chess.Move.from_uci(
-                    st.session_state.last_move
-                )
-
-                is_last_move = square in (
-                    last.from_square,
-                    last.to_square
-                )
-
-            button_type = (
-                "primary"
-                if is_selected or is_target or is_last_move
-                else "secondary"
-            )
-
             with columns[file_index]:
 
-                st.button(
-                    label,
-                    key=f"square_{square_name}",
-                    type=button_type,
-                    width="stretch",
-                    disabled=(
-                        board.turn != chess.WHITE
-                        or board.is_game_over()
-                    ),
-                    on_click=handle_square_click,
-                    args=(square_name,)
-                )
+                # Separate container for each square
+                with st.container(key=f"sq_{square_name}"):
+
+                    st.button(
+                        label,
+                        key=f"square_{square_name}",
+                        type="secondary",
+                        width="stretch",
+                        disabled=(
+                            board.turn != chess.WHITE
+                            or board.is_game_over()
+                        ),
+                        on_click=handle_square_click,
+                        args=(square_name,)
+                    )
 
     st.caption(
         "Select a white piece and then its destination square. "
