@@ -8,7 +8,7 @@ def create_board():
 
 
 def get_legal_moves(board, from_square=None):
-    """Get all legal moves or moves from a selected square."""
+    """Return legal moves, optionally from one square."""
     moves = []
 
     for move in board.legal_moves:
@@ -19,7 +19,7 @@ def get_legal_moves(board, from_square=None):
 
 
 def make_player_move(board, from_square, to_square):
-    """Validate and make a move for White."""
+    """Validate and make the human player's move."""
 
     if board.turn != chess.WHITE:
         raise ValueError("It is not your turn.")
@@ -34,9 +34,9 @@ def make_player_move(board, from_square, to_square):
     ]
 
     if not possible_moves:
-        raise ValueError("Illegal move. Select a valid destination.")
+        raise ValueError("Illegal move.")
 
-    # Automatically promote to queen.
+    # Promote pawns to a queen automatically.
     move = next(
         (m for m in possible_moves if m.promotion == chess.QUEEN),
         possible_moves[0]
@@ -51,7 +51,7 @@ def make_player_move(board, from_square, to_square):
 
 
 def get_game_status(board):
-    """Return a readable game status."""
+    """Return the current game status."""
 
     if board.is_checkmate():
         winner = "Black" if board.turn == chess.WHITE else "White"
@@ -61,7 +61,7 @@ def get_game_status(board):
         return "Draw by stalemate."
 
     if board.is_insufficient_material():
-        return "Draw: insufficient material."
+        return "Draw due to insufficient material."
 
     if board.is_seventyfive_moves():
         return "Draw by the 75-move rule."
@@ -73,29 +73,21 @@ def get_game_status(board):
         player = "White" if board.turn == chess.WHITE else "Black"
         return f"{player} is in check!"
 
-    if board.can_claim_threefold_repetition():
-        return "Threefold repetition: a draw can be claimed."
-
-    if board.can_claim_fifty_moves():
-        return "50-move rule: a draw can be claimed."
-
     player = "White" if board.turn == chess.WHITE else "Black"
     return f"{player}'s turn."
 
 
 def get_move_history(board):
-    """Convert the move stack into readable SAN notation."""
+    """Return moves in standard algebraic notation."""
 
     replay_board = chess.Board()
     history = []
 
     for move in board.move_stack:
         move_number = replay_board.fullmove_number
-        is_white = replay_board.turn == chess.WHITE
-
         san = replay_board.san(move)
 
-        if is_white:
+        if replay_board.turn == chess.WHITE:
             history.append({
                 "Move": move_number,
                 "White": san,
