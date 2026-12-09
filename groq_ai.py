@@ -1,111 +1,135 @@
-
+import logging
 import re
+
 import chess
-from groq import Groq
+from groq import AuthenticationError, Groq, PermissionDeniedError
+
+logger = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 3
+UCI_PATTERN = re.compile(r"(?<![a-z0-9])[a-h][1-8][a-h][1-8][qrbn]?(?![a-z0-9])")
+
+
+def _is_reasoning_model(model):
+    return "gpt-oss" in model.lower()
+
+
+def _build_messages(board, legal_uci, feedback=None):
+    """Build the chat prompt for the current position."""
+    history = []
+    replay = chess.Board()
+    for move in board.move_stack:
+        history.append(replay.san(move))
+        replay.push(move)
+
+    moves_text = " ".join(history) if history else "(none yet)"
+    side = "Black" if board.turn == chess.BLACK else "White"
+
+    user_content = (
+        f"Position (FEN): {board.fen()}\n"
+        f"Moves so far (SAN): {moves_text}\n"
+        f"You are playing {side}.\n"
+        f"Legal moves (UCI): {', '.join(legal_uci)}\n"
+        "Choose the single best legal move. "
+        "Reply with ONLY that move in UCI format, for example e7e5."
+    )
+
+    if feedback:
+        user_content += f"\n\nYour previous answer was rejected: {feedback}"
+
+    return [
+        {
+            "role": "system",
+            "content": (
+                "You are a strong chess engine. "
+                "Pick exactly one move from the list of legal moves. "
+                "Answer with the move in UCI notation only. "
+                "No explanations, no JSON, no extra text."
+            ),
+        },
+        {"role": "user", "content": user_content},
+    ]
+
+
+def _extract_move(content, legal_uci):
+    """Find a legal UCI move inside the model's reply."""
+    text = content.strip().lower()
+
+    for match in UCI_PATTERN.findall(text):
+        if match in legal_uci:
+            return match
+        # The model forgot the promotion piece, e.g. e7e8 instead of e7e8q.
+        if match + "q" in legal_uci:
+            return match + "q"
+
+    return None
 
 
 def get_groq_move(board, api_key, model):
-    """Ask Groq AI to choose a legal move for Black."""
+    """Ask Groq to choose a legal move for the side to move.
 
-    # DEBUG: Confirm that the latest file is running.
-    print("DEBUG: NEW GROQ_AI.PY VERSION RUNNING", flush=True)
-    print(f"DEBUG: Model selected: {model}", flush=True)
-    print(f"DEBUG: Board turn: {board.turn}", flush=True)
-
+    Raises an exception if Groq cannot provide a legal move after
+    several attempts, so the caller can fall back to another engine.
+    """
     if not api_key:
-        raise ValueError(
-            "Groq API key is missing. Check Streamlit Secrets."
-        )
+        raise ValueError("Groq API key is missing. Check Streamlit Secrets.")
 
     if not model:
-        raise ValueError(
-            "Groq model is missing. Check GROQ_MODEL."
-        )
-
-    if board.turn != chess.BLACK:
-        raise ValueError("It is not the AI's turn.")
+        raise ValueError("Groq model is missing. Check GROQ_MODEL.")
 
     if board.is_game_over():
         raise ValueError("The game is already over.")
 
-    legal_moves = list(board.legal_moves)
+    legal_uci = [move.uci() for move in board.legal_moves]
 
-    if not legal_moves:
+    if not legal_uci:
         raise ValueError("No legal moves available.")
 
-    legal_uci = [move.uci() for move in legal_moves]
+    # Only one legal move: no need to call the API.
+    if len(legal_uci) == 1:
+        return chess.Move.from_uci(legal_uci[0])
 
-    client = Groq(api_key=api_key)
+    client = Groq(api_key=api_key, timeout=20.0, max_retries=0)
 
-    print("DEBUG: Sending request to Groq...", flush=True)
+    request_args = {
+        "model": model,
+        "temperature": 0.2,
+        # Reasoning models spend part of this budget on hidden "thinking",
+        # so a tiny limit (like 100) leaves an empty answer.
+        "max_completion_tokens": 2048,
+    }
 
-    try:
-        response = client.chat.completions.create(
-            model=model,
-            messages=[
-                {
-                    "role": "system",
-                    "content": (
-                        "You are a chess engine playing as Black. "
-                        "Choose exactly one move from the legal moves. "
-                        "Return only the move in UCI format. "
-                        "Example: e7e5. "
-                        "Do not return JSON or explanations."
-                    )
-                },
-                {
-                    "role": "user",
-                    "content": (
-                        f"Board position: {board.fen()}\n"
-                        f"Legal moves: {', '.join(legal_uci)}\n"
-                        "Choose the best legal move."
-                    )
-                }
-            ],
-            temperature=0.2,
-            max_completion_tokens=100,
-            include_reasoning=False
+    if _is_reasoning_model(model):
+        request_args["reasoning_effort"] = "low"
+        request_args["include_reasoning"] = False
+
+    feedback = None
+    last_error = None
+
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            response = client.chat.completions.create(
+                messages=_build_messages(board, legal_uci, feedback),
+                **request_args,
+            )
+        except (AuthenticationError, PermissionDeniedError) as error:
+            # A wrong key or blocked model will not fix itself on retry.
+            raise ValueError(f"Groq rejected the API key or model: {error}") from error
+        except Exception as error:
+            last_error = error
+            logger.warning("Groq request failed (attempt %d): %r", attempt, error)
+            continue
+
+        content = response.choices[0].message.content or ""
+        candidate = _extract_move(content, legal_uci)
+
+        if candidate:
+            return chess.Move.from_uci(candidate)
+
+        last_error = ValueError(
+            f"Groq did not return a legal move. Response: {content[:80]!r}"
         )
+        feedback = "that was not one of the legal moves. Pick one from the list."
+        logger.warning("Groq invalid move (attempt %d): %r", attempt, content[:80])
 
-        print("DEBUG: Groq response received.", flush=True)
-
-    except Exception as error:
-        print(
-            f"DEBUG: GROQ API REQUEST FAILED: {repr(error)}",
-            flush=True
-        )
-        raise
-
-    content = response.choices[0].message.content
-
-    print(f"DEBUG: Groq response content: {content}", flush=True)
-
-    if not content:
-        raise ValueError("Groq returned an empty response.")
-
-    content = content.strip().lower()
-
-    matches = re.findall(
-        r"(?<![a-z0-9])[a-h][1-8][a-h][1-8][qrbn]?(?![a-z0-9])",
-        content
-    )
-
-    candidate = next(
-        (move for move in matches if move in legal_uci),
-        None
-    )
-
-    if candidate is None:
-        raise ValueError(
-            f"Groq did not return a valid legal move. "
-            f"Response: {content}"
-        )
-
-    move = chess.Move.from_uci(candidate)
-
-    if move not in board.legal_moves:
-        raise ValueError("Groq selected an illegal move.")
-
-    print(f"DEBUG: Selected AI move: {candidate}", flush=True)
-
-    return move
+    raise ValueError(f"Groq failed after {MAX_ATTEMPTS} attempts: {last_error}")
