@@ -26,7 +26,7 @@ st.set_page_config(
 st.markdown("""
 <style>
 
-/* Main background - keep dark brown theme */
+/* Main background */
 .stApp {
     background-color: #1c0e0a;
     color: #ead7b5;
@@ -71,7 +71,7 @@ section[data-testid="stSidebar"] h3 {
     color: #e8c98a !important;
 }
 
-/* New Game button - normal size */
+/* New Game button */
 section[data-testid="stSidebar"] div[data-testid="stButton"] button {
     min-height: 45px;
     height: 45px;
@@ -89,7 +89,7 @@ section[data-testid="stSidebar"] div[data-testid="stButton"] button p {
     color: #f5e6c8 !important;
 }
 
-/* Chessboard squares ONLY */
+/* Chessboard squares */
 [class*="st-key-sq_"] button {
     min-height: 76px !important;
     height: 76px !important;
@@ -101,7 +101,7 @@ section[data-testid="stSidebar"] div[data-testid="stButton"] button p {
     line-height: 1 !important;
 }
 
-/* Chess piece text ONLY */
+/* Chess pieces */
 [class*="st-key-sq_"] button p {
     font-size: 42px !important;
     font-weight: bold !important;
@@ -165,7 +165,6 @@ def initialize_game():
         "board": create_board(),
         "selected_square": None,
         "last_move": None,
-        "pending_ai": False,
         "ai_error": None
     }
 
@@ -180,7 +179,6 @@ def new_game():
     st.session_state.board = create_board()
     st.session_state.selected_square = None
     st.session_state.last_move = None
-    st.session_state.pending_ai = False
     st.session_state.ai_error = None
 
 
@@ -229,9 +227,6 @@ def handle_square_click(square_name):
         st.session_state.last_move = move_uci
         st.session_state.selected_square = None
         st.session_state.ai_error = None
-
-        if not board.is_game_over():
-            st.session_state.pending_ai = True
 
     except ValueError:
 
@@ -315,7 +310,15 @@ def get_groq_settings():
 
 board = st.session_state.board
 
-if st.session_state.pending_ai:
+# IMPORTANT:
+# Whenever it is Black's turn, Groq automatically plays.
+# This works after every White move, not just the first move.
+
+if (
+    board.turn == chess.BLACK
+    and not board.is_game_over()
+    and not st.session_state.ai_error
+):
 
     api_key, model = get_groq_settings()
 
@@ -329,6 +332,11 @@ if st.session_state.pending_ai:
                 model
             )
 
+            # Verify the returned move
+            if ai_move not in board.legal_moves:
+                raise ValueError("Groq returned an illegal move.")
+
+            # Make Black's move
             board.push(ai_move)
 
             st.session_state.last_move = ai_move.uci()
@@ -338,10 +346,7 @@ if st.session_state.pending_ai:
 
         st.session_state.ai_error = str(error)
 
-    finally:
-
-        st.session_state.pending_ai = False
-
+    # Refresh the board after the AI attempt
     st.rerun()
 
 
@@ -462,7 +467,6 @@ with left:
 
             with columns[file_index]:
 
-                # Separate container for each square
                 with st.container(key=f"sq_{square_name}"):
 
                     st.button(
@@ -549,7 +553,6 @@ if st.session_state.ai_error:
     if st.button("Retry Groq Move", type="primary"):
 
         st.session_state.ai_error = None
-        st.session_state.pending_ai = True
 
         st.rerun()
 
