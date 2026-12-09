@@ -1,4 +1,3 @@
-
 import chess
 
 
@@ -8,18 +7,21 @@ def create_board():
 
 
 def get_legal_moves(board, from_square=None):
-    """Return legal moves, optionally from one square."""
-    moves = []
-
-    for move in board.legal_moves:
-        if from_square is None or move.from_square == from_square:
-            moves.append(move.uci())
-
-    return moves
+    """Return legal moves (UCI), optionally only those from one square."""
+    return [
+        move.uci()
+        for move in board.legal_moves
+        if from_square is None or move.from_square == from_square
+    ]
 
 
 def make_player_move(board, from_square, to_square):
-    """Validate and make the human player's move."""
+    """Validate and make the human player's (White) move.
+
+    Returns (uci, san). Raises ValueError for illegal moves.
+    """
+    if board.is_game_over():
+        raise ValueError("The game is over.")
 
     if board.turn != chess.WHITE:
         raise ValueError("It is not your turn.")
@@ -28,9 +30,9 @@ def make_player_move(board, from_square, to_square):
     end = chess.parse_square(to_square)
 
     possible_moves = [
-        move for move in board.legal_moves
-        if move.from_square == start
-        and move.to_square == end
+        move
+        for move in board.legal_moves
+        if move.from_square == start and move.to_square == end
     ]
 
     if not possible_moves:
@@ -39,10 +41,10 @@ def make_player_move(board, from_square, to_square):
     # Promote pawns to a queen automatically.
     move = next(
         (m for m in possible_moves if m.promotion == chess.QUEEN),
-        possible_moves[0]
+        possible_moves[0],
     )
 
-    san = board.san(move)
+    san = board.san(move)  # must be computed BEFORE pushing the move
     uci = move.uci()
 
     board.push(move)
@@ -51,8 +53,7 @@ def make_player_move(board, from_square, to_square):
 
 
 def get_game_status(board):
-    """Return the current game status."""
-
+    """Return a human-readable game status."""
     if board.is_checkmate():
         winner = "Black" if board.turn == chess.WHITE else "White"
         return f"Checkmate! {winner} wins."
@@ -69,17 +70,16 @@ def get_game_status(board):
     if board.is_fivefold_repetition():
         return "Draw by fivefold repetition."
 
+    player = "White" if board.turn == chess.WHITE else "Black"
+
     if board.is_check():
-        player = "White" if board.turn == chess.WHITE else "Black"
         return f"{player} is in check!"
 
-    player = "White" if board.turn == chess.WHITE else "Black"
     return f"{player}'s turn."
 
 
 def get_move_history(board):
-    """Return moves in standard algebraic notation."""
-
+    """Return the moves in standard algebraic notation, one row per move number."""
     replay_board = chess.Board()
     history = []
 
@@ -88,11 +88,7 @@ def get_move_history(board):
         san = replay_board.san(move)
 
         if replay_board.turn == chess.WHITE:
-            history.append({
-                "Move": move_number,
-                "White": san,
-                "Black": ""
-            })
+            history.append({"Move": move_number, "White": san, "Black": ""})
         else:
             history[-1]["Black"] = san
 
