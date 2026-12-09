@@ -1,15 +1,16 @@
+import os
 
-import streamlit as st
 import chess
+import streamlit as st
 
 from chess_engine import (
     create_board,
-    make_player_move,
     get_game_status,
-    get_move_history
+    get_move_history,
+    make_player_move,
 )
-
 from groq_ai import get_groq_move
+from local_ai import get_local_move
 
 
 # ---------------- PAGE CONFIGURATION ----------------
@@ -17,7 +18,7 @@ from groq_ai import get_groq_move
 st.set_page_config(
     page_title="Chess vs Groq AI",
     page_icon="♟️",
-    layout="wide"
+    layout="wide",
 )
 
 
@@ -71,7 +72,7 @@ section[data-testid="stSidebar"] h3 {
     color: #e8c98a !important;
 }
 
-/* New Game button */
+/* Sidebar buttons */
 section[data-testid="stSidebar"] div[data-testid="stButton"] button {
     min-height: 45px;
     height: 45px;
@@ -83,34 +84,50 @@ section[data-testid="stSidebar"] div[data-testid="stButton"] button {
     border-radius: 8px;
 }
 
-/* New Game button text */
 section[data-testid="stSidebar"] div[data-testid="stButton"] button p {
     font-size: 16px !important;
     color: #f5e6c8 !important;
 }
 
-/* Chessboard squares */
+/* Keep the 8 board columns side by side, even on narrow screens */
+[class*="st-key-row_"] div[data-testid="stHorizontalBlock"] {
+    flex-wrap: nowrap !important;
+    gap: 4px !important;
+}
+
+[class*="st-key-row_"] div[data-testid="stColumn"] {
+    min-width: 0 !important;
+    flex: 1 1 0 !important;
+    width: auto !important;
+}
+
+/* Chessboard squares (always square) */
 [class*="st-key-sq_"] button {
-    min-height: 76px !important;
-    height: 76px !important;
+    aspect-ratio: 1 / 1 !important;
+    height: auto !important;
+    min-height: 0 !important;
     width: 100% !important;
     padding: 0 !important;
     border-radius: 5px !important;
-    font-size: 42px !important;
-    font-weight: bold !important;
     line-height: 1 !important;
 }
 
 /* Chess pieces */
 [class*="st-key-sq_"] button p {
-    font-size: 42px !important;
-    font-weight: bold !important;
+    font-size: clamp(18px, 3.2vw, 44px) !important;
+    font-weight: normal !important;
     line-height: 1 !important;
     margin: 0 !important;
 }
 
+/* Do not fade the board while the AI is thinking */
+[class*="st-key-sq_"] button:disabled {
+    opacity: 1 !important;
+    cursor: default !important;
+}
+
 /* Chessboard hover */
-[class*="st-key-sq_"] button:hover {
+[class*="st-key-sq_"] button:not(:disabled):hover {
     border: 2px solid #e8c15b !important;
     filter: brightness(1.12);
 }
@@ -120,9 +137,18 @@ hr {
     border-color: #76583f !important;
 }
 
-/* Game status alerts */
+/* Game status alerts: dark text on the light alert boxes */
 div[data-testid="stAlert"] {
     border-radius: 8px;
+}
+
+div[data-testid="stAlert"] p {
+    color: #1c0e0a !important;
+}
+
+/* Top bar */
+header[data-testid="stHeader"] {
+    background-color: #1c0e0a;
 }
 
 /* Captions */
@@ -130,7 +156,6 @@ div[data-testid="stAlert"] {
     color: #bda687 !important;
 }
 
-/* FEN code */
 code {
     font-size: 14px;
 }
@@ -140,21 +165,18 @@ code {
 
 
 # ---------------- CHESS PIECES ----------------
+# The solid glyphs are used for BOTH colours and tinted with CSS. The
+# U+FE0E selector stops phones from drawing the black pawn as an emoji.
+
+TEXT_STYLE = "\ufe0e"
 
 PIECES = {
-    "K": "♔",
-    "Q": "♕",
-    "R": "♖",
-    "B": "♗",
-    "N": "♘",
-    "P": "♙",
-    "k": "♚",
-    "q": "♛",
-    "r": "♜",
-    "b": "♝",
-    "n": "♞",
-    "p": "♟"
+    "K": "♚", "Q": "♛", "R": "♜", "B": "♝", "N": "♞", "P": "♟",
+    "k": "♚", "q": "♛", "r": "♜", "b": "♝", "n": "♞", "p": "♟",
 }
+
+OPPONENT_GROQ = "Groq AI (built-in engine as backup)"
+OPPONENT_LOCAL = "Built-in engine only"
 
 
 # ---------------- SESSION STATE ----------------
@@ -165,7 +187,9 @@ def initialize_game():
         "board": create_board(),
         "selected_square": None,
         "last_move": None,
-        "ai_error": None
+        "ai_error": None,
+        "ai_note": None,
+        "opponent": OPPONENT_GROQ,
     }
 
     for key, value in defaults.items():
@@ -180,9 +204,34 @@ def new_game():
     st.session_state.selected_square = None
     st.session_state.last_move = None
     st.session_state.ai_error = None
+    st.session_state.ai_note = None
 
 
 initialize_game()
+
+
+# ---------------- GROQ SETTINGS ----------------
+
+DEFAULT_MODEL = "openai/gpt-oss-20b"
+
+
+def _read_setting(name, default=""):
+    """Read a value from Streamlit secrets, then environment variables."""
+
+    try:
+        value = st.secrets.get(name)
+    except Exception:
+        value = None
+
+    return value or os.environ.get(name) or default
+
+
+def get_groq_settings():
+
+    return (
+        _read_setting("GROQ_API_KEY"),
+        _read_setting("GROQ_MODEL", DEFAULT_MODEL),
+    )
 
 
 # ---------------- PLAYER MOVE HANDLER ----------------
@@ -207,29 +256,25 @@ def handle_square_click(square_name):
 
         return
 
-    selected_index = chess.parse_square(selected)
-
-    # Deselect selected piece
-    if clicked == selected_index:
+    # Click the selected piece again to deselect it
+    if clicked == chess.parse_square(selected):
 
         st.session_state.selected_square = None
         return
 
-    # Attempt player move
+    # Attempt the move
     try:
 
-        move_uci, san = make_player_move(
-            board,
-            selected,
-            square_name
-        )
+        move_uci, _san = make_player_move(board, selected, square_name)
 
         st.session_state.last_move = move_uci
         st.session_state.selected_square = None
         st.session_state.ai_error = None
+        st.session_state.ai_note = None
 
     except ValueError:
 
+        # Illegal target: re-select if it was another white piece
         piece = board.piece_at(clicked)
 
         if piece and piece.color == chess.WHITE:
@@ -238,19 +283,38 @@ def handle_square_click(square_name):
             st.session_state.selected_square = None
 
 
-# ---------------- HEADER ----------------
+# ---------------- AI MOVE ----------------
 
-st.markdown(
-    '<div class="main-title">♟ CHESS VS GROQ AI</div>',
-    unsafe_allow_html=True
-)
+def choose_ai_move(board):
+    """Return (move, note). Falls back to the built-in engine if needed."""
 
-st.markdown(
-    '<div class="sub-title">Play chess against an AI opponent powered by Groq</div>',
-    unsafe_allow_html=True
-)
+    note = None
+    api_key, model = get_groq_settings()
 
-st.divider()
+    if st.session_state.opponent == OPPONENT_GROQ:
+
+        if api_key:
+
+            try:
+                move = get_groq_move(board, api_key, model)
+
+                if move in board.legal_moves:
+                    return move, f"Black move by Groq ({model})."
+
+                note = "Groq returned an illegal move"
+
+            except Exception as error:
+                note = f"Groq unavailable ({str(error)[:120]})"
+
+        else:
+            note = "No GROQ_API_KEY found"
+
+        note += "; the built-in engine played this move."
+
+    else:
+        note = "Black move by the built-in engine."
+
+    return get_local_move(board), note
 
 
 # ---------------- SIDEBAR ----------------
@@ -262,7 +326,18 @@ with st.sidebar:
     st.button(
         "＋ New Game",
         on_click=new_game,
-        width="stretch"
+        width="stretch",
+    )
+
+    st.divider()
+
+    st.subheader("OPPONENT")
+
+    st.radio(
+        "Who plays Black?",
+        [OPPONENT_GROQ, OPPONENT_LOCAL],
+        key="opponent",
+        label_visibility="collapsed",
     )
 
     st.divider()
@@ -272,82 +347,33 @@ with st.sidebar:
     st.write("♟ You play as White.")
     st.write("♟ Select a white chess piece.")
     st.write("↗ Select its destination square.")
-    st.write("♛ Groq AI responds as Black.")
+    st.write("♛ The AI responds as Black.")
 
     st.divider()
 
     st.subheader("PLAYERS")
 
     st.write("♔ Player: White")
-    st.write("♚ Opponent: Groq AI")
+    st.write("♚ Opponent: Black AI")
 
     st.divider()
 
     st.caption("Powered by Python • Streamlit • Groq")
 
 
-# ---------------- GROQ SETTINGS ----------------
+# ---------------- HEADER ----------------
 
-def get_groq_settings():
+st.markdown(
+    '<div class="main-title">♟ CHESS VS GROQ AI</div>',
+    unsafe_allow_html=True,
+)
 
-    try:
+st.markdown(
+    '<div class="sub-title">Play chess against an AI opponent powered by Groq</div>',
+    unsafe_allow_html=True,
+)
 
-        api_key = st.secrets.get("GROQ_API_KEY", "")
-
-        model = st.secrets.get(
-            "GROQ_MODEL",
-            "openai/gpt-oss-20b"
-        )
-
-        return api_key, model
-
-    except Exception:
-
-        return "", "openai/gpt-oss-20b"
-
-
-# ---------------- RUN AI MOVE ----------------
-
-board = st.session_state.board
-
-# IMPORTANT:
-# Whenever it is Black's turn, Groq automatically plays.
-# This works after every White move, not just the first move.
-
-if (
-    board.turn == chess.BLACK
-    and not board.is_game_over()
-    and not st.session_state.ai_error
-):
-
-    api_key, model = get_groq_settings()
-
-    try:
-
-        with st.spinner("♟ Groq AI is thinking..."):
-
-            ai_move = get_groq_move(
-                board,
-                api_key,
-                model
-            )
-
-            # Verify the returned move
-            if ai_move not in board.legal_moves:
-                raise ValueError("Groq returned an illegal move.")
-
-            # Make Black's move
-            board.push(ai_move)
-
-            st.session_state.last_move = ai_move.uci()
-            st.session_state.ai_error = None
-
-    except Exception as error:
-
-        st.session_state.ai_error = str(error)
-
-    # Refresh the board after the AI attempt
-    st.rerun()
+st.divider()
 
 
 # ---------------- MAIN GAME LAYOUT ----------------
@@ -366,11 +392,10 @@ with left:
     selected = st.session_state.selected_square
 
     selected_index = (
-        chess.parse_square(selected)
-        if selected else None
+        chess.parse_square(selected) if selected else None
     )
 
-    # Find legal destination squares
+    # Legal destination squares for the selected piece
     legal_targets = set()
 
     if selected_index is not None and board.turn == chess.WHITE:
@@ -381,7 +406,14 @@ with left:
             if move.from_square == selected_index
         }
 
-    # Generate individual square styles
+    last_squares = ()
+
+    if st.session_state.last_move:
+
+        last = chess.Move.from_uci(st.session_state.last_move)
+        last_squares = (last.from_square, last.to_square)
+
+    # Per-square colours
     board_css = ""
 
     for rank in range(7, -1, -1):
@@ -390,10 +422,9 @@ with left:
 
             square = chess.square(file_index, rank)
             square_name = chess.square_name(square)
-
             piece = board.piece_at(square)
 
-            # Alternating chessboard colours
+            # Alternating chessboard colours (a1 is dark)
             if (file_index + rank) % 2 == 1:
                 square_color = "#d7b88f"
                 border_color = "#e2c49d"
@@ -402,34 +433,22 @@ with left:
                 border_color = "#a17b55"
 
             # Piece colours
-            if piece:
-
-                if piece.color == chess.WHITE:
-                    piece_color = "#fff1d6"
-                else:
-                    piece_color = "#21130d"
-
+            if piece and piece.color == chess.WHITE:
+                piece_color = "#fff1d6"
+                piece_shadow = "0 0 3px #21130d, 0 0 3px #21130d, 0 1px 2px #21130d"
             else:
                 piece_color = "#21130d"
+                piece_shadow = "none"
 
-            # Highlight selected square
+            # Highlights
             if square == selected_index:
                 square_color = "#d5a94f"
-                piece_color = "#21130d"
 
-            # Highlight legal moves
             elif square in legal_targets:
                 square_color = "#b99a63"
 
-            # Highlight last move
-            elif st.session_state.last_move:
-
-                last = chess.Move.from_uci(
-                    st.session_state.last_move
-                )
-
-                if square in (last.from_square, last.to_square):
-                    square_color = "#b58b51"
+            elif square in last_squares:
+                square_color = "#b58b51"
 
             board_css += f"""
             .st-key-sq_{square_name} button {{
@@ -440,30 +459,33 @@ with left:
 
             .st-key-sq_{square_name} button p {{
                 color: {piece_color} !important;
+                text-shadow: {piece_shadow} !important;
             }}
             """
 
-    st.markdown(
-        f"<style>{board_css}</style>",
-        unsafe_allow_html=True
-    )
+    st.markdown(f"<style>{board_css}</style>", unsafe_allow_html=True)
+
+    # Buttons are only enabled on White's turn
+    board_locked = board.turn != chess.WHITE or board.is_game_over()
 
     # Display ranks from 8 to 1
     for rank in range(7, -1, -1):
 
-        columns = st.columns(8, gap="small")
+        row_container = st.container(key=f"row_{rank}")
+        columns = row_container.columns(8, gap="small")
 
         for file_index in range(8):
 
             square = chess.square(file_index, rank)
             square_name = chess.square_name(square)
-
             piece = board.piece_at(square)
 
-            label = (
-                PIECES[piece.symbol()]
-                if piece else " "
-            )
+            if piece:
+                label = PIECES[piece.symbol()] + TEXT_STYLE
+            elif square in legal_targets:
+                label = "•"
+            else:
+                label = "\u00a0"
 
             with columns[file_index]:
 
@@ -474,18 +496,14 @@ with left:
                         key=f"square_{square_name}",
                         type="secondary",
                         width="stretch",
-                        disabled=(
-                            board.turn != chess.WHITE
-                            or board.is_game_over()
-                        ),
+                        disabled=board_locked,
                         on_click=handle_square_click,
-                        args=(square_name,)
+                        args=(square_name,),
                     )
 
     st.caption(
-        "Select a white piece and then its destination square. "
-        "Highlighted squares show selected pieces, legal moves, "
-        "or the last move."
+        "Select a white piece, then its destination square. "
+        "Dots and shaded squares show legal moves; the last move is highlighted."
     )
 
 
@@ -498,20 +516,19 @@ with right:
     status = get_game_status(board)
 
     if board.is_checkmate():
-
         st.success(status)
 
     elif board.is_game_over():
-
         st.info(status)
 
     elif board.is_check():
-
         st.warning(status)
 
     else:
-
         st.info(status)
+
+    if st.session_state.ai_note:
+        st.caption(st.session_state.ai_note)
 
     st.divider()
 
@@ -524,7 +541,7 @@ with right:
         st.dataframe(
             history,
             width="stretch",
-            hide_index=True
+            hide_index=True,
         )
 
     else:
@@ -538,22 +555,46 @@ with right:
         st.code(board.fen())
 
 
+# ---------------- RUN AI MOVE ----------------
+# This runs AFTER the board is drawn, so the player first sees their own
+# move on the board while the AI is thinking.
+
+if (
+    board.turn == chess.BLACK
+    and not board.is_game_over()
+    and not st.session_state.ai_error
+):
+
+    try:
+
+        with st.spinner("♟ Black is thinking..."):
+
+            ai_move, note = choose_ai_move(board)
+
+        board.push(ai_move)
+
+        st.session_state.last_move = ai_move.uci()
+        st.session_state.ai_note = note
+        st.session_state.selected_square = None
+
+    except Exception as error:
+
+        st.session_state.ai_error = str(error)
+
+    st.rerun()
+
+
 # ---------------- AI ERROR HANDLING ----------------
 
 if st.session_state.ai_error:
 
-    st.error(
-        "Groq AI error: " + st.session_state.ai_error
-    )
+    st.error("AI error: " + st.session_state.ai_error)
 
-    st.warning(
-        "Your move has been saved. You can retry the AI move."
-    )
+    st.warning("Your move has been saved. You can retry the AI move.")
 
-    if st.button("Retry Groq Move", type="primary"):
+    if st.button("Retry AI Move", type="primary"):
 
         st.session_state.ai_error = None
-
         st.rerun()
 
 
@@ -561,6 +602,4 @@ if st.session_state.ai_error:
 
 st.divider()
 
-st.caption(
-    "Built with Python | Streamlit | python-chess | Groq API"
-)
+st.caption("Built with Python | Streamlit | python-chess | Groq API")
