@@ -20,11 +20,10 @@ def get_groq_move(board, api_key, model):
         raise ValueError("The game is already over.")
 
     legal_moves = list(board.legal_moves)
-
-    if not legal_moves:
-        raise ValueError("No legal moves available.")
-
     legal_uci = [move.uci() for move in legal_moves]
+
+    if not legal_uci:
+        raise ValueError("No legal moves available.")
 
     client = Groq(api_key=api_key)
 
@@ -32,27 +31,20 @@ def get_groq_move(board, api_key, model):
         model=model,
         messages=[
             {
-                "role": "system",
-                "content": (
-                    "You are a chess engine playing as Black. "
-                    "Choose exactly one move from the supplied legal moves. "
-                    'Return only JSON in this format: {"move": "e7e5"}. '
-                    "The move must match one of the supplied legal moves."
-                )
-            },
-            {
                 "role": "user",
                 "content": (
-                    f"Current board position: {board.fen()}\n"
-                    f"Legal moves: {', '.join(legal_uci)}\n"
-                    "Choose the best legal move for Black."
+                    "You are playing chess as Black. "
+                    "Choose exactly one move from this legal move list. "
+                    'Return only JSON: {"move": "e7e5"}.\n\n'
+                    f"Position: {board.fen()}\n"
+                    f"Legal moves: {', '.join(legal_uci)}"
                 )
             }
         ],
         response_format={"type": "json_object"},
-        reasoning_format="hidden",
+        include_reasoning=False,
         temperature=0.2,
-        max_tokens=100
+        max_completion_tokens=100
     )
 
     content = response.choices[0].message.content
@@ -62,19 +54,16 @@ def get_groq_move(board, api_key, model):
 
     try:
         data = json.loads(content)
-    except json.JSONDecodeError:
-        raise ValueError(f"Groq returned invalid JSON: {content}")
-
-    candidate = str(data.get("move", "")).strip().lower()
+        candidate = str(data.get("move", "")).strip().lower()
+    except (json.JSONDecodeError, AttributeError):
+        raise ValueError("Groq returned an invalid JSON response.")
 
     if candidate not in legal_uci:
-        raise ValueError(
-            f"Groq returned an illegal move: {candidate}. Please retry."
-        )
+        raise ValueError(f"Groq returned an invalid move: {candidate}")
 
     move = chess.Move.from_uci(candidate)
 
     if move not in board.legal_moves:
-        raise ValueError("The AI move is not legal in the current position.")
+        raise ValueError("Groq returned an illegal move.")
 
     return move
